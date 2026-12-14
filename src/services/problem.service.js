@@ -1,41 +1,59 @@
 const sanitizeMarkdownContent = require("../utils/markdownSanitizer");
-// controller call service->repository layer
+const BadRequest = require("../errors/badrequest.error");
+
+const allowedDifficulties = ["easy", "medium", "hard"];
+
 class ProblemService {
-    constructor(problemRepository){
-        this.problemRepository= problemRepository;
+    constructor(problemRepository) {
+        this.problemRepository = problemRepository;
     }
-    //markdown can contain html.script tags-malicious code
-    async createProblem(problemData){
-        try {
-            //1.sanitize the markdown for description
-            problemData.description =sanitizeMarkdownContent(problemData.description);
-            console.log(problemData);
-            const problem = await this.problemRepository.createProblem(problemData);
 
-            console.log("Problem created", problem);
-            return problem;
-        } catch (error) {
-            console.log(error);
-            throw error;
+    async createProblem(problemData) {
+        if (!problemData || typeof problemData !== "object" || Array.isArray(problemData)) {
+            throw new BadRequest("problem data", { fields: ["body"] });
         }
+
+        const invalidFields = ["title", "description"].filter((field) =>
+            typeof problemData[field] !== "string" || problemData[field].trim().length === 0
+        );
+        if (problemData.difficulty !== undefined && !allowedDifficulties.includes(problemData.difficulty)) {
+            invalidFields.push("difficulty");
+        }
+        if (problemData.editorial !== undefined && problemData.editorial !== null && typeof problemData.editorial !== "string") {
+            invalidFields.push("editorial");
+        }
+        if (problemData.testCases !== undefined && !Array.isArray(problemData.testCases)) {
+            invalidFields.push("testCases");
+        }
+        if (problemData.codeStubs !== undefined && !Array.isArray(problemData.codeStubs)) {
+            invalidFields.push("codeStubs");
+        }
+        if (invalidFields.length > 0) {
+            throw new BadRequest("problem data", { fields: invalidFields });
+        }
+
+        const normalizedProblem = {
+            ...problemData,
+            title: problemData.title.trim(),
+            description: sanitizeMarkdownContent(problemData.description)
+        };
+        if (typeof problemData.editorial === "string") {
+            normalizedProblem.editorial = sanitizeMarkdownContent(problemData.editorial);
+        }
+
+        return this.problemRepository.createProblem(normalizedProblem);
     }
+
     async getProblem(problemId) {
-        const problem = await this.problemRepository.getProblem(problemId);
-        return problem;
+        return this.problemRepository.getProblem(problemId);
     }
 
-    async getAllProblems(){
-        try {
-            const problems = await this.problemRepository.getAllProblems();
-            return problems;
-        } catch (error) {
-            console.log(error);
-            throw error;
-        }
+    async getAllProblems() {
+        return this.problemRepository.getAllProblems();
     }
+
     async deleteProblem(problemId) {
-        const problem = await this.problemRepository.deleteProblem(problemId);
-        return problem;
+        return this.problemRepository.deleteProblem(problemId);
     }
 }
 

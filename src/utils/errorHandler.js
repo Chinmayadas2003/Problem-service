@@ -1,29 +1,56 @@
 const logger = require("../config/logger.config");
 const BaseError = require("../errors/BaseError");
-const { StatusCodes }= require('http-status-codes');
+const { StatusCodes } = require("http-status-codes");
 
-//4 parameter exlusively works as a error handler not execudted between middleware(express js middleware)
-//if 3 parameters it also works as a middleware and kicks in in between request if placed as such
-// what if error handler has a error it will be handled by last express js error handler
-//class diagram-review //documentation// excellent debugging skills
-//zepto backend codebase
-function errorHandler(err,req,res,next){
-    if(err instanceof BaseError){
+function errorHandler(err, req, res, next) {
+    if (res.headersSent) {
+        return next(err);
+    }
+
+    if (err instanceof BaseError && err.statusCode < StatusCodes.INTERNAL_SERVER_ERROR) {
         return res.status(err.statusCode).json({
             success: false,
             message: err.message,
-            error: err.details,
-            data: {}// because this is an exception no data is going to be provided
-        })
+            error: err.details || {},
+            data: {}
+        });
     }
-    //giving 2 logs one for controllers.js and one for internal server error
-    //logger.error('Something went wrong');
+
+    if (err && err.type === "entity.parse.failed") {
+        return res.status(StatusCodes.BAD_REQUEST).json({
+            success: false,
+            message: "Malformed JSON request body",
+            error: {},
+            data: {}
+        });
+    }
+
+    if (err && err.name === "CastError") {
+        return res.status(StatusCodes.BAD_REQUEST).json({
+            success: false,
+            message: "Invalid request data",
+            error: {},
+            data: {}
+        });
+    }
+
+    if (err && err.name === "ValidationError") {
+        return res.status(StatusCodes.BAD_REQUEST).json({
+            success: false,
+            message: "Invalid problem data",
+            error: { fields: Object.keys(err.errors || {}) },
+            data: {}
+        });
+    }
+
+    const details = err && err.stack ? err.stack : String(err);
+    logger.error("Unhandled request error: " + details);
     return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
         success: false,
         message: "Something went wrong",
-        error: err,
-        data: {}// because this is an exception no data is going to be provided
-    })
+        error: {},
+        data: {}
+    });
 }
 
 module.exports = errorHandler;
