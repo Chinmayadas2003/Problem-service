@@ -37,7 +37,7 @@ allowedTransports.push(new winston.transports.Console({
     )
 }));
 
-allowedTransports.push(new winston.transports.MongoDB({
+if (LOG_DB_URL) allowedTransports.push(new winston.transports.MongoDB({
     level:'error',
     db:LOG_DB_URL,
     collection:'logs'
